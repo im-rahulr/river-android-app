@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>River School - FCM Test</title>
+  
+  <!-- Firebase SDK (for web browser testing) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging-compat.js"></script>
+  
+  <!-- River FCM Module -->
+  <script src="firebase-messaging.js"></script>
+  
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      max-width: 600px;
+      margin: 0 auto;
+      padding: 20px;
+      background: #f5f5f5;
+    }
+    h1 { color: #1A100B; }
+    .card {
+      background: white;
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 16px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+    .button {
+      background: #009688;
+      color: white;
+      border: none;
+      padding: 12px 20px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 14px;
+      margin: 5px;
+    }
+    .button:hover { background: #00796b; }
+    .button.secondary { background: #757575; }
+    .status {
+      padding: 12px;
+      border-radius: 8px;
+      margin: 10px 0;
+      font-family: monospace;
+      font-size: 12px;
+      word-break: break-all;
+    }
+    .status.success { background: #e8f5e9; color: #2e7d32; }
+    .status.error { background: #ffebee; color: #c62828; }
+    .status.info { background: #e3f2fd; color: #1565c0; }
+    .token-display {
+      background: #f5f5f5;
+      padding: 10px;
+      border-radius: 6px;
+      font-size: 11px;
+      word-break: break-all;
+      max-height: 100px;
+      overflow-y: auto;
+    }
+  </style>
+</head>
+<body>
+  <h1>🔔 River School FCM Test</h1>
+  
+  <div class="card">
+    <h3>Platform Detection</h3>
+    <div id="platform-status" class="status info">Checking...</div>
+  </div>
+
+  <div class="card">
+    <h3>FCM Token</h3>
+    <div id="token-display" class="token-display">Token not received yet...</div>
+    <br>
+    <button class="button" onclick="copyToken()">📋 Copy Token</button>
+    <button class="button secondary" onclick="refreshToken()">🔄 Refresh</button>
+    <button class="button secondary" onclick="deleteToken()">🗑️ Delete</button>
+  </div>
+
+  <div class="card">
+    <h3>Topic Subscriptions</h3>
+    <input type="text" id="topic-input" placeholder="Enter topic name (e.g., news, alerts)" style="padding: 8px; width: 200px; border-radius: 4px; border: 1px solid #ddd;">
+    <br><br>
+    <button class="button" onclick="subscribeToTopic()">➕ Subscribe</button>
+    <button class="button secondary" onclick="unsubscribeFromTopic()">➖ Unsubscribe</button>
+    <div id="topic-status"></div>
+  </div>
+
+  <div class="card">
+    <h3>Test Notifications</h3>
+    <p>Use the server scripts to send test notifications to this device.</p>
+    <div id="notification-log" class="token-display" style="max-height: 150px;">
+      Notification log will appear here...
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Permission Status</h3>
+    <div id="permission-status" class="status info">Checking...</div>
+    <button class="button" onclick="checkPermission()">🔍 Check Permission</button>
+  </div>
+
+  <script>
+    // ============== CONFIGURATION ==============
+    // Replace with your Firebase config from Firebase Console
+    const firebaseConfig = {
+      apiKey: "YOUR_API_KEY",
+      authDomain: "river-52121.firebaseapp.com",
+      projectId: "river-52121",
+      storageBucket: "river-52121.firebasestorage.app",
+      messagingSenderId: "745073232966",
+      appId: "YOUR_APP_ID"
+    };
+
+    // ============== INITIALIZATION ==============
+    
+    // Initialize Firebase (for web browser)
+    if (!isRiverAndroidApp()) {
+      firebase.initializeApp(firebaseConfig);
+      
+      // Register service worker for background notifications
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('/firebase-service-worker.js')
+          .then((reg) => console.log('SW registered:', reg))
+          .catch((err) => console.error('SW failed:', err));
+      }
+    }
+
+    // ============== UI UPDATES ==============
+    
+    function updatePlatform() {
+      const isApp = isRiverAndroidApp();
+      const status = document.getElementById('platform-status');
+      
+      if (isApp) {
+        status.textContent = '✅ Running in River Android App (WebView) - Using native FCM bridge';
+        status.className = 'status success';
+      } else {
+        status.textContent = '🌐 Running in Web Browser - Using Firebase Web SDK';
+        status.className = 'status info';
+      }
+    }
+
+    function updateToken() {
+      const token = getCurrentFcmToken();
+      document.getElementById('token-display').textContent = token || 'Token not available yet...';
+    }
+
+    function updatePermission(data) {
+      const status = document.getElementById('permission-status');
+      if (data.granted) {
+        status.textContent = '✅ Notifications enabled';
+        status.className = 'status success';
+      } else {
+        status.textContent = '❌ Notifications disabled or not granted';
+        status.className = 'status error';
+      }
+    }
+
+    // ============== CALLBACKS ==============
+    
+    // Called when FCM token is received
+    window.onFcmTokenReceived = function(data) {
+      console.log('Token received:', data);
+      updateToken();
+      
+      const log = document.getElementById('notification-log');
+      log.innerHTML += `<div style="color: green;">[${new Date().toLocaleTimeString()}] Token received</div>`;
+      log.scrollTop = log.scrollHeight;
+    };
+
+    // Called when permission status changes
+    window.onFcmPermissionChanged = function(data) {
+      console.log('Permission changed:', data);
+      updatePermission(data);
+    };
+
+    // Called when a notification is received while app is open
+    window.onRiverNotification = function(notification) {
+      console.log('Notification received:', notification);
+      
+      const log = document.getElementById('notification-log');
+      log.innerHTML += `
+        <div style="border-left: 3px solid #009688; padding-left: 8px; margin: 5px 0;">
+          <strong>${new Date().toLocaleTimeString()}</strong><br>
+          Title: ${notification.title}<br>
+          Body: ${notification.body}
+          ${notification.url ? `<br>URL: <a href="${notification.url}">${notification.url}</a>` : ''}
+        </div>
+      `;
+      log.scrollTop = log.scrollHeight;
+      
+      // Show in-app alert
+      alert(`📬 New Notification:\n\n${notification.title}\n${notification.body}`);
+    };
+
+    // ============== ACTIONS ==============
+    
+    function refreshToken() {
+      requestFcmToken('onFcmTokenReceived');
+      
+      const log = document.getElementById('notification-log');
+      log.innerHTML += `<div>[${new Date().toLocaleTimeString()}] Requesting token...</div>`;
+    }
+
+    function deleteToken() {
+      deleteFcmToken(function(result) {
+        console.log('Token deleted:', result);
+        updateToken();
+        
+        const log = document.getElementById('notification-log');
+        log.innerHTML += `<div style="color: orange;">[${new Date().toLocaleTimeString()}] Token deleted</div>`;
+      });
+    }
+
+    function copyToken() {
+      const token = getCurrentFcmToken();
+      if (token) {
+        navigator.clipboard.writeText(token).then(() => {
+          alert('Token copied to clipboard!\n\nUse this token to send test notifications from the server.');
+        });
+      } else {
+        alert('No token available yet. Click "Refresh" first.');
+      }
+    }
+
+    function subscribeToTopic() {
+      const topic = document.getElementById('topic-input').value.trim();
+      if (!topic) {
+        alert('Please enter a topic name');
+        return;
+      }
+      
+      subscribeToFcmTopic(topic, function(result) {
+        console.log('Subscribed:', result);
+        const status = document.getElementById('topic-status');
+        status.innerHTML = `<div class="status success">✅ Subscribed to "${topic}"</div>`;
+      });
+    }
+
+    function unsubscribeFromTopic() {
+      const topic = document.getElementById('topic-input').value.trim();
+      if (!topic) {
+        alert('Please enter a topic name');
+        return;
+      }
+      
+      unsubscribeFromFcmTopic(topic, function(result) {
+        console.log('Unsubscribed:', result);
+        const status = document.getElementById('topic-status');
+        status.innerHTML = `<div class="status info">✅ Unsubscribed from "${topic}"</div>`;
+      });
+    }
+
+    function checkPermission() {
+      getFcmPermissionStatus('onFcmPermissionChanged');
+    }
+
+    // ============== ON LOAD ==============
+    
+    document.addEventListener('DOMContentLoaded', function() {
+      updatePlatform();
+      checkPermission();
+      
+      // Auto-request token on load
+      setTimeout(() => {
+        refreshToken();
+      }, 1000);
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "745073232966",
+    "project_id": "river-52121",
+    "storage_bucket": "river-52121.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:745073232966:android:605bc14fcf236220560e47",
+        "android_client_info": {
+          "package_name": "com.codecraft.river"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBCuIrXiO5cPvZGETIwAkr9pWpVpynt2uc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
